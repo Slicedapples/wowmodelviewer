@@ -60,6 +60,7 @@ if ($Phase -eq 'Build') {
     }
     cmake -S . -B $build -G 'Visual Studio 17 2022' -A x64 -DWMV_BUILD_FBX_EXPORTER=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed' }
+    $env:CL = '/MP3'
     cmake --build $build --config Release --parallel 3 -- /p:CL_MPCount=3 /verbosity:minimal
     if ($LASTEXITCODE -ne 0) { throw 'MSVC build failed' }
 }
@@ -70,7 +71,8 @@ if ($Phase -eq 'Package') {
         Get-ChildItem "$vc\installed\x64-windows\bin" -Filter $name | Copy-Item -Destination $stage
     }
     Copy-Item "$qt\bin\Qt5Widgets.dll" $stage
-    if (Test-Path "$repo\Tools\Forever\Test-Forever.ps1") { Copy-Item "$repo\Tools\Forever\Test-Forever.ps1" $stage }
+    Copy-Item "$repo\Tools\Forever\Test-ForeverRender.ps1" $stage
+    Copy-Item "$repo\Tools\Forever\Render-check.md" $stage
     Copy-Item "$repo\Tools\Forever\README.md" "$stage\Forever.md"
     $exe = "$stage\wowmodelviewer.exe"
     "Source revision $env:GITHUB_SHA" | Set-Content "$stage\BUILD.txt"

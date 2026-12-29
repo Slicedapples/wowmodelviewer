@@ -6381,8 +6381,8 @@ void ModelViewer::ComputeClientCapabilities()
   caps.npcDisplayInfo = caps.npcCount > 0 && rows("CreatureDisplayInfo") > 0;
   caps.itemCount = database ? (int)items.items.size() - 1 : 0; // "None" is always first
   caps.items = caps.itemCount > 0;
-  const bool forever = profile.family == core::ProductFamily::ClassicForever;
-  const bool foreverGear = forever && caps.items && rows("ItemModifiedAppearance") > 0 &&
+  const bool isForever = profile.family == core::ProductFamily::ClassicForever;
+  const bool foreverGear = isForever && caps.items && rows("ItemModifiedAppearance") > 0 &&
                            rows("ItemAppearance") > 0 && rows("ItemDisplayInfo") > 0;
   caps.armory = caps.characters && (profile.isRetailFamily() || foreverGear);
   caps.schema = m_clientSchema.isEmpty() ? QString("none") : m_clientSchema;
@@ -6410,7 +6410,7 @@ void ModelViewer::ComputeClientCapabilities()
   if (database && !caps.items)
     caps.unavailable << "Items: this client's item tables could not be read";
   if (!caps.armory)
-    caps.unavailable << (forever ? "Armory: Forever needs character, item and appearance tables" :
+    caps.unavailable << (isForever ? "Armory: Forever needs character, item and appearance tables" :
                          profile.isRetailFamily() ? "Armory: needs characters" : "Armory: needs Retail or WoW Forever");
   if (!caps.textures)
     caps.unavailable << "Textures: no texture files are indexed";
@@ -9080,7 +9080,7 @@ bool ModelViewer::ApplyArmoryCharacter(CharInfos & info, wxString & error)
       g_charControl->model->td.setTabardId(result->equipment[CS_TABARD]);
     }
 
-    const bool forever = GAMEDIRECTORY.clientProfile().family == core::ProductFamily::ClassicForever;
+    const bool isForever = GAMEDIRECTORY.clientProfile().family == core::ProductFamily::ClassicForever;
     QStringList unresolved;
     for (unsigned int i = 0; i < NUM_CHAR_SLOTS; i++)
     {
@@ -9090,10 +9090,10 @@ bool ModelViewer::ApplyArmoryCharacter(CharInfos & info, wxString & error)
         item->setId(result->equipment[i]);
         // Forever supplies item IDs without Retail modifiers. Use the same
         // base appearance as Load Equipment, including for an empty slot.
-        if (!forever)
+        if (!isForever)
           item->setModifierId(result->itemModifierIds[i]);
       }
-      if (forever && result->equipment[i] > 0 && (!item || item->displayId() <= 0))
+      if (isForever && result->equipment[i] > 0 && (!item || item->displayId() <= 0))
         unresolved << QString::number(result->equipment[i]);
     }
     if (!unresolved.isEmpty())
