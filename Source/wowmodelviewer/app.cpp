@@ -26,6 +26,8 @@
 #include <psapi.h>
 
 #include "CustomizationGeosetTest.h"
+#include "CharInfos.h"
+#include "ForeverArmory.h"
 #include "ExporterPlugin.h"
 #include "Game.h"
 #include "GameFolder.h" // core::GameConfig
@@ -4040,6 +4042,74 @@ static bool doIpcTestMountStep(ModelViewer * frame, UnityIpcServer * ipc, const 
     return text;
   };
 
+  if (kind == "forever")
+  {
+    // The saved-profile dialog's path, exercised against this installation's own game files.
+    // Avoid a network request, and reject the CLI's fallback to a different product.
+    if (GAMEDIRECTORY.clientProfile().family != core::ProductFamily::ClassicForever ||
+        !frame->clientCapabilities().armory || !ipc->playerDressesCharacters())
+    {
+      why = "a Forever client with item appearances and a character-capable Unity player are required";
+      return false;
+    }
+    QFile profile(target);
+    if (!QFileInfo(target).isFile() || !profile.open(QIODevice::ReadOnly))
+    {
+      why = "could not open the local Forever profile";
+      return false;
+    }
+    CharInfos info;
+    if (!ForeverArmory::decode(profile.read(ForeverArmory::MaxBytes + 1), {}, {}, info, why))
+      return false;
+    wxString error;
+    if (!frame->ApplyArmoryCharacter(info, error))
+    {
+      why = QString::fromWCharArray(error.wc_str());
+      return false;
+    }
+    WoWModel * model = frame->riderModel();
+    const int sex = info.gender == "Male" ? 0 : 1;
+    if (!frame->canvasShowsCharacter() || !model || !model->gamefile ||
+        model->infos.raceID != (int)info.raceId || model->infos.sexID != sex)
+    {
+      why = "the loaded character does not match the profile race and sex";
+      return false;
+    }
+    int resolved = 0, weapons = 0;
+    for (int slot = 0; slot < NUM_CHAR_SLOTS; ++slot)
+    {
+      const int id = info.equipment[slot];
+      WoWItem * item = model->getItem((CharSlots)slot);
+      if (!item || item->id() != id || (id > 0 && item->displayId() <= 0))
+        bad << QString("slot %1 did not resolve item %2").arg(slot).arg(id);
+      else if (id > 0)
+      {
+        ++resolved;
+        if (slot == CS_HAND_RIGHT || slot == CS_HAND_LEFT)
+        {
+          ++weapons;
+          if (item->models().empty())
+            bad << QString("no hand model for item %1").arg(id);
+        }
+      }
+    }
+    UnityIpcServer::SceneAck ack;
+    bool seen = false;
+    if (!waitSceneAnswer(frame, ipc, acks, revision, QString(), QStringLiteral("none"), answerLimitMs, ack, seen))
+      bad << "Unity did not apply the new character scene";
+    if (!ack.missing.isEmpty() || ack.attachments < weapons)
+      bad << "incomplete Unity attachments or assets: " + ack.missing.join(", ");
+    UnityIpcServer::RuntimeState state;
+    const RiddenHost host = riddenHost(frame);
+    settle([&host](const UnityIpcServer::RuntimeState & x) { return riddenMismatches(x, host); }, state);
+    if (state.liveModels < 1 + weapons || ipc->stats().imagePushes < 1 || frame->unityRendererHost->hasNotice())
+      bad << "the character, equipment or composited textures are missing from the viewport";
+    what = QString("Forever race=%1 sex=%2 model=%3 resolved=%4 weapons=%5 attachments=%6")
+             .arg(info.raceId).arg(sex).arg(host.character).arg(resolved).arg(weapons).arg(ack.attachments);
+    why = bad.join("; ");
+    return bad.isEmpty();
+  }
+
   if (kind == "chr")
   {
     // LOAD CHARACTER, as the menu does: the character's own scene answers for it, riding nothing.
@@ -4424,6 +4494,7 @@ static bool doIpcTestMountStep(ModelViewer * frame, UnityIpcServer * ipc, const 
 // models on the host's sequences, the mount's emitters its own, and no notice. No step may send an ordinary
 // modelSkin or modelGeosets either: what a ridden mount displays travels in the character's scene and nowhere else.
 //   chr:<file.chr>        Load Character (ModelViewer::LoadChar); the character's scene answered, riding nothing;
+//   forever:<model.json>  Import a local Forever appearance and verify the dressed character in Unity;
 //   mount:<displayId>     the mount dialog's row for that CreatureDisplayInfo id, chosen as the dialog chooses it
 //                         (CharControl::fillMountChoices, OnUpdateItem(UPDATE_MOUNT, row)): the host rides it with a
 //                         new serial and sends no load; the scene answered with the new key applied; one mount more
@@ -4501,7 +4572,7 @@ static bool doIpcTestLifecycleSequence(ModelViewer * frame, UnityIpcServer * ipc
     const bool mountKind = !quick && (kind == "chr" || kind == "mount" || kind == "dismount" || kind == "manim" ||
                                       kind == "ranim" || kind == "anim" || kind == "equip" || kind == "custom" || kind == "sheath" ||
                                       kind == "reconnect" || kind == "wait" || kind == "screenshot" ||
-                                      kind == "background" || kind == "npc-equip");
+                                      kind == "background" || kind == "npc-equip" || kind == "forever");
     GameFile * file = (kind == "m2" || kind == "wmo") && !target.isEmpty() ? resolveGameFileArg(target) : nullptr;
     const size_t reportsBefore = reports.size();
     const int serialBefore = frame->m_unityLoadSerial;
@@ -4520,7 +4591,7 @@ static bool doIpcTestLifecycleSequence(ModelViewer * frame, UnityIpcServer * ipc
     {
       ok = false;
       why = (kind != "m2" && kind != "wmo")
-              ? "unknown step kind (use m2:, wmo:, m2!:, wmo!:, chr:, mount:, dismount, manim:, ranim:, equip:, custom:, "
+              ? "unknown step kind (use m2:, wmo:, m2!:, wmo!:, chr:, forever:, mount:, dismount, manim:, ranim:, equip:, custom:, "
                 "sheath, reconnect, wait:, screenshot: or background:)"
               : "file not found";
     }
