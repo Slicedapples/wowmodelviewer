@@ -1124,7 +1124,7 @@ public:
     bool modernCustomization = false; // ChrCustomizationOption/Choice rows read
     bool npcDisplayInfo = false;      // Creature + CreatureDisplayInfo rows read (View NPC, Load NPC / Model by ID)
     bool items = false;               // the item list (View Item, equipment)
-    bool armory = false;              // a Retail-family client with characters (Armory imports Retail characters)
+    bool armory = false;              // Retail characters, or a Forever client with characters and items
     bool textures = false;            // BLP files indexed
     bool buildings = false;           // WMO files indexed
     bool maps = false;                // the map catalogue is ready (Map.db2 read: docs/world-viewer/02-map-catalog.md)

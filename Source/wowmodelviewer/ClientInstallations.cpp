@@ -49,7 +49,8 @@ namespace
       case core::ProductFamily::ClassicBeta:   return 6;
       case core::ProductFamily::ClassicEra:    return 7;
       case core::ProductFamily::ClassicEraPTR: return 8;
-      default:                                 return 9;
+      case core::ProductFamily::ClassicForever: return 9;
+      default:                                 return 10;
     }
   }
 

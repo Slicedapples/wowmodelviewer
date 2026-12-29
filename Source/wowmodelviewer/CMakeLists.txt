@@ -27,6 +27,8 @@ set(src  AnimationExportChoiceDialog.cpp
          ExportProgressDialog.cpp
          ExportSettings.cpp
          filecontrol.cpp
+         ForeverArmory.cpp
+         ForeverRequest.cpp
          GeneralSettings.cpp
          imagecontrol.cpp
          ImageSequenceDialog.cpp
@@ -98,6 +100,7 @@ set(headers AnimationExportChoiceDialog.h
             ExportProgressDialog.h
             ExportSettings.h
             filecontrol.h
+            ForeverArmory.h
             GeneralSettings.h
             imagecontrol.h
             ImageSequenceDialog.h

@@ -6,6 +6,18 @@ their customization, equipment and animations. It reads Retail and Classic clien
 draws its viewport with an embedded renderer built on the Unity engine, lets you browse the game's textures, and
 exports models to OBJ, textures to PNG or BLP, and screenshots to PNG.
 
+## WoW Forever in this fork
+
+**Build this branch** to choose **WoW Forever** (Battle.net product `wowf`) and use
+**Character > Import Armory Character**. Paste a public Forever character link or open a saved
+`model.json`. The default uses the visible outfit. Options let you see equipped items or swap
+the melee weapons for the ranged weapon. Your installed game supplies the models and textures.
+
+**Already have WMV 1.1?** The upstream installer below predates this import dialog.
+Use the [portable equipment converter](Tools/Forever/README.md) to create an `.eq` file.
+With the Forever client and a character model loaded, press **F6** to open it.
+See the [guide and test instructions](Tools/Forever/README.md) for client requirements and limitations.
+
 ## Download and install
 
 Download the installer from the [Releases page](https://github.com/wowmodelviewer/wowmodelviewer/releases) and
@@ -43,7 +55,7 @@ run it.
 
 Supported clients: Retail with its PTR and Beta, and the Classic lines, such as Classic Era and Mists of Pandaria
 Classic, each read with its own models, database and character customization. A command a client cannot support
-is greyed out, with the reason in the status bar; Armory import works for Retail characters only.
+is greyed out, with the reason in the status bar. This fork supports Armory import for Retail and WoW Forever.
 **File > Load Legacy MPQ Client...** opens an older MPQ-based install, but the viewport cannot show its models
 (see Known issues).
 
@@ -54,7 +66,9 @@ WoW Model Viewer has no update check, no account and no analytics. It connects o
 - **When a client is loaded:** to check for a newer community file list (about 150 MB, downloaded again only when
   it has changed) and to fetch the encryption key list (about 1 MB). Once both have answered, this is not repeated
   for an hour in that session; after a failed check it is tried again on the next load.
-- **Character > Import Armory Character:** to the WoW Model Viewer Armory proxy, which looks the character up
+- **WoW Forever Armory import** requests only the selected character's public profile from
+  `worldofwarcraft.blizzard.com`. Opening a saved profile requires no Armory request.
+- **Retail Armory import:** to the WoW Model Viewer Armory proxy, which looks the character up
   through Blizzard's API. It receives the region, realm and character name you enter, and also serves the realm
   lists.
 - **Loading an NPC or an item from a Wowhead link:** to that page.

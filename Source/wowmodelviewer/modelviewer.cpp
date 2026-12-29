@@ -5,6 +5,7 @@
 
 #include "AnimationExportChoiceDialog.h"
 #include "ArmoryImportDialog.h"
+#include "ForeverArmory.h"
 #include "itemselection.h"   // ChoiceDialog: the item chooser a viewer switch puts away
 #include "TextureView.h"
 #include "MapOverview.h"
@@ -5324,8 +5325,13 @@ void ModelViewer::OnToggleCommand(wxCommandEvent &event)
 
     case ID_IMPORT_CHAR:
     {
-      ArmoryImportDialog dialog(this);
-      dialog.ShowModal();
+      if (GAMEDIRECTORY.clientProfile().family == core::ProductFamily::ClassicForever)
+        ArmoryImportDialog::showForever(this);
+      else
+      {
+        ArmoryImportDialog dialog(this);
+        dialog.ShowModal();
+      }
     }
     break;
   }
@@ -6375,7 +6381,10 @@ void ModelViewer::ComputeClientCapabilities()
   caps.npcDisplayInfo = caps.npcCount > 0 && rows("CreatureDisplayInfo") > 0;
   caps.itemCount = database ? (int)items.items.size() - 1 : 0; // "None" is always first
   caps.items = caps.itemCount > 0;
-  caps.armory = caps.characters && profile.isRetailFamily();
+  const bool forever = profile.family == core::ProductFamily::ClassicForever;
+  const bool foreverGear = forever && caps.items && rows("ItemModifiedAppearance") > 0 &&
+                           rows("ItemAppearance") > 0 && rows("ItemDisplayInfo") > 0;
+  caps.armory = caps.characters && (profile.isRetailFamily() || foreverGear);
   caps.schema = m_clientSchema.isEmpty() ? QString("none") : m_clientSchema;
 
   if (!caps.models)
@@ -6401,7 +6410,8 @@ void ModelViewer::ComputeClientCapabilities()
   if (database && !caps.items)
     caps.unavailable << "Items: this client's item tables could not be read";
   if (!caps.armory)
-    caps.unavailable << (profile.isRetailFamily() ? "Armory: needs characters" : "Armory: imports Retail characters only");
+    caps.unavailable << (forever ? "Armory: Forever needs character, item and appearance tables" :
+                         profile.isRetailFamily() ? "Armory: needs characters" : "Armory: needs Retail or WoW Forever");
   if (!caps.textures)
     caps.unavailable << "Textures: no texture files are indexed";
   if (!caps.buildings)
@@ -8371,6 +8381,8 @@ QString ModelViewer::capabilityRefusal(int id) const
   if (m_clientLoading && (id == ID_LOAD_WOW || id == ID_LOAD_MPQ))
     return QString("A World of Warcraft client is being opened.");
   const ClientCapabilities & caps = m_clientCaps;
+  if (id == ID_IMPORT_CHAR && (m_clientLoading || !caps.loaded || !core::Game::instance().initDone()))
+    return QString("Load a WoW client before importing an Armory character.");
   if (!caps.loaded)
     return QString();
   const QString client = loadedClientSummary();
@@ -8380,7 +8392,7 @@ QString ModelViewer::capabilityRefusal(int id) const
       return caps.characters ? QString() : QString("%1 has no characters this viewer can load.").arg(client);
     case ID_IMPORT_CHAR:
       return caps.armory ? QString()
-                         : QString("The Armory importer loads Retail characters; %1 is loaded.").arg(client);
+                         : QString("Armory needs Retail characters or complete Forever character and item appearance data. Loaded client: %1.").arg(client);
     case ID_VIEW_NPC:
       return caps.npcDisplayInfo ? QString() : QString("%1 has no NPC data this viewer can read.").arg(client);
     case ID_VIEW_ITEM:
@@ -8873,6 +8885,39 @@ CharInfos * ModelViewer::FetchArmoryCharacter(const wxString & strURL, wxString 
     summary->clear();
 
   const QString url = QString::fromUtf8(strURL.utf8_str());
+  if (!core::Game::instance().initDone() || m_clientLoading)
+  {
+    error = _("Load a WoW client before importing an Armory character.");
+    return nullptr;
+  }
+  // Headless -armory uses the same direct Forever request as the link dialog.
+  if (GAMEDIRECTORY.clientProfile().family == core::ProductFamily::ClassicForever)
+  {
+    if (!m_clientCaps.armory)
+    {
+      error = _("This client lacks the character or item appearance data needed for Forever import.");
+      return nullptr;
+    }
+    std::unique_ptr<CharInfos> info(new CharInfos());
+    QString reason;
+    if (!ForeverArmory::fetch(url, {}, *info, reason))
+    {
+      error = wxString(reason.toStdWString());
+      return nullptr;
+    }
+    int sex = 0;
+    if (!armoryRaceModel(*info, sex))
+    {
+      error = _("This Forever build has no model for the character's race.");
+      return nullptr;
+    }
+    return info.release();
+  }
+  if (QUrl(url).path().contains("/forever/", Qt::CaseInsensitive))
+  {
+    error = _("Load WoW Forever before importing a Forever Armory link.");
+    return nullptr;
+  }
   LOG_INFO << "Importing character from the Armory:" << url;
 
   // Only the first plugin that takes the link is asked: a second one would overwrite (and
@@ -9035,14 +9080,28 @@ bool ModelViewer::ApplyArmoryCharacter(CharInfos & info, wxString & error)
       g_charControl->model->td.setTabardId(result->equipment[CS_TABARD]);
     }
 
+    const bool forever = GAMEDIRECTORY.clientProfile().family == core::ProductFamily::ClassicForever;
+    QStringList unresolved;
     for (unsigned int i = 0; i < NUM_CHAR_SLOTS; i++)
     {
       WoWItem * item = g_charControl->model->getItem((CharSlots)i);
       if (item)
       {
         item->setId(result->equipment[i]);
-        item->setModifierId(result->itemModifierIds[i]);
+        // Forever supplies item IDs without Retail modifiers. Use the same
+        // base appearance as Load Equipment, including for an empty slot.
+        if (!forever)
+          item->setModifierId(result->itemModifierIds[i]);
       }
+      if (forever && result->equipment[i] > 0 && (!item || item->displayId() <= 0))
+        unresolved << QString::number(result->equipment[i]);
+    }
+    if (!unresolved.isEmpty())
+    {
+      const QString message = "Forever could not resolve appearances for item IDs " + unresolved.join(", ");
+      LOG_WARNING << message;
+      if (!batchMode)
+        SetStatusText(wxString(message.toStdWString()), 0);
     }
 
     g_charControl->RefreshModel();

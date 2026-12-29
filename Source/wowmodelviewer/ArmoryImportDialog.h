@@ -30,6 +30,7 @@ class ArmoryImportDialog : public wxDialog
 {
 public:
   explicit ArmoryImportDialog(ModelViewer * viewer);
+  static void showForever(ModelViewer * viewer);
 
 private:
   struct Region

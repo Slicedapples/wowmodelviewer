@@ -10,6 +10,9 @@
 #include <memory>
 
 #include <wx/combobox.h>
+#include <wx/checkbox.h>
+#include <wx/filedlg.h>
+#include <wx/utils.h>
 #include <wx/statline.h>
 
 #include <QDateTime>
@@ -25,6 +28,7 @@
 #include <QVariantMap>
 
 #include "CharInfos.h"
+#include "ForeverArmory.h"
 #include "GlobalSettings.h"
 #include "modelviewer.h"
 #include "UiStyle.h"
@@ -940,4 +944,74 @@ void ArmoryImportDialog::growToFit()
   const wxSize client = GetClientSize();
   if (best.y > client.y)
     SetClientSize(wxSize(client.x, best.y));
+}
+
+// Forever profiles use name-surname links, not the Retail realm list. Keep
+// their URLs and file paths out of the proxy, saved settings and recent list.
+void ArmoryImportDialog::showForever(ModelViewer * viewer)
+{
+  wxDialog dialog(viewer, wxID_ANY, _("Import WoW Forever character"), wxDefaultPosition,
+                  wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
+  const int pad = dialog.FromDIP(12);
+  auto * box = new wxBoxSizer(wxVERTICAL);
+  box->Add(new wxStaticText(&dialog, wxID_ANY, _("Forever Armory character URL")), 0, wxALL, pad);
+  auto * link = new wxTextCtrl(&dialog, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                              wxSize(dialog.FromDIP(470), -1));
+  link->SetHint(wxT("https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/..."));
+  box->Add(link, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad);
+  auto * equipped = new wxCheckBox(&dialog, wxID_ANY, _("Use equipped items instead of transmogs"));
+  auto * ranged = new wxCheckBox(&dialog, wxID_ANY, _("Show ranged weapon instead of melee weapons"));
+  box->Add(equipped, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
+  box->Add(ranged, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
+  box->Add(new wxStaticText(&dialog, wxID_ANY, _("Face, hair and tabard design use model defaults.")),
+           0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
+
+  auto * row = new wxBoxSizer(wxHORIZONTAL);
+  auto * saved = new wxButton(&dialog, wxID_OPEN, _("Open model.json..."));
+  saved->Bind(wxEVT_BUTTON, [&dialog](wxCommandEvent &) { dialog.EndModal(wxID_OPEN); });
+  row->Add(saved);
+  row->AddStretchSpacer();
+  row->Add(new wxButton(&dialog, wxID_CANCEL, _("Cancel")), 0, wxRIGHT, pad);
+  auto * submit = new wxButton(&dialog, wxID_OK, _("Import link"));
+  submit->SetDefault();
+  row->Add(submit);
+  box->Add(row, 0, wxEXPAND | wxALL, pad);
+  dialog.SetSizerAndFit(box);
+  dialog.CentreOnParent();
+  link->SetFocus();
+
+  // End the modal interaction before the Qt request starts a nested event
+  // loop. A failed import returns to the same link and choices for correction.
+  for (;;)
+  {
+    const int action = dialog.ShowModal();
+    if (action != wxID_OK && action != wxID_OPEN)
+      return;
+    ForeverArmory::Options options{equipped->GetValue(), ranged->GetValue()};
+    QString reason;
+    CharInfos info;
+    bool ok = false;
+    if (action == wxID_OPEN)
+    {
+      wxFileDialog open(viewer, _("Open a saved Forever profile"), wxEmptyString, wxEmptyString,
+                        wxT("Forever profile (*.json)|*.json"), wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+      if (open.ShowModal() != wxID_OK)
+        continue;
+      QFile file(toQt(open.GetPath()));
+      if (!file.open(QIODevice::ReadOnly))
+        reason = file.errorString();
+      else
+        ok = ForeverArmory::decode(file.read(ForeverArmory::MaxBytes + 1), {}, options, info, reason);
+    }
+    else
+    {
+      wxWindowDisabler disabler;
+      wxBusyCursor waiting;
+      ok = ForeverArmory::fetch(toQt(link->GetValue()), options, info, reason);
+    }
+    wxString error = toWx(reason);
+    if (ok && viewer->ApplyArmoryCharacter(info, error))
+      return;
+    wxMessageBox(error, _("Forever import failed"), wxOK | wxICON_ERROR, viewer);
+  }
 }

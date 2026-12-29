@@ -43,6 +43,7 @@ namespace core
     if (p == "wow_classic_beta") return ProductFamily::ClassicBeta;
     if (p == "wow_classic_era") return ProductFamily::ClassicEra;
     if (p == "wow_classic_era_ptr") return ProductFamily::ClassicEraPTR;
+    if (p == "wowf") return ProductFamily::ClassicForever;
     if (p == "mpq") return ProductFamily::LegacyMpq;
     return ProductFamily::Unknown;
   }
@@ -70,6 +71,9 @@ namespace core
         if (major == 3 && minor == 4) return ClientEra::WotLK;
         if (major == 4 && minor == 4) return ClientEra::Cataclysm;
         if (major == 5 && minor == 5) return ClientEra::MoP;
+        return ClientEra::Unknown;
+      case ProductFamily::ClassicForever:
+        // The 1.60 line has its own data. Never infer Vanilla from its major version.
         return ClientEra::Unknown;
       case ProductFamily::LegacyMpq:
         return eraFromMajorVersion(major);
@@ -107,7 +111,8 @@ namespace core
   bool ClientProfile::isClassicFamily() const
   {
     return family == ProductFamily::Classic || family == ProductFamily::ClassicPTR || family == ProductFamily::ClassicBeta ||
-           family == ProductFamily::ClassicEra || family == ProductFamily::ClassicEraPTR;
+           family == ProductFamily::ClassicEra || family == ProductFamily::ClassicEraPTR ||
+           family == ProductFamily::ClassicForever;
   }
 
   bool ClientProfile::isRetailFamily() const
@@ -129,6 +134,7 @@ namespace core
       case ProductFamily::ClassicBeta:   return "Classic Beta";
       case ProductFamily::ClassicEra:    return "Classic Era";
       case ProductFamily::ClassicEraPTR: return "Classic Era PTR";
+      case ProductFamily::ClassicForever: return "WoW Forever";
       case ProductFamily::LegacyMpq:     return "Legacy";
       default:                           return QString();
     }

@@ -1128,7 +1128,8 @@ void WoWItem::load(QString & f)
   if (isCustomizableTabard()) // look for extra tabard details
   {
     reader.readNext();
-    while (reader.isStartElement() == false)
+    // A Forever profile may include a guild tabard without a saved crest.
+    while (!reader.atEnd() && !reader.isStartElement())
       reader.readNext();
 
     if (reader.name() == "TabardDetails")

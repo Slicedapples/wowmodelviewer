@@ -71,7 +71,8 @@ namespace core
     ClassicBeta,   // wow_classic_beta
     ClassicEra,    // wow_classic_era
     ClassicEraPTR, // wow_classic_era_ptr
-    LegacyMpq      // a pre-Battle.net install opened from its MPQ archives
+    LegacyMpq,     // a pre-Battle.net install opened from its MPQ archives
+    ClassicForever // wowf
   };
 
   // The on-disk archive backend the client ships its data in.
